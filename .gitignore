@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# OS / Editor
+.DS_Store
+.vscode/
+.idea/
+
+# Secrets & local configs
+.env
+.env.*
+*.local.json
+config.json
+
+# Runtime caches & personal portfolio snapshots (auto-generated locally)
+data/*.json
+data/cache/

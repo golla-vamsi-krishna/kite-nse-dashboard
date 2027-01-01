@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Kite &amp; Market Heatmaps</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --surface: #121722;
+      --border: #1e2636;
+      --fg: #eef2f7;
+      --muted: #8492a6;
+      --dim: #526075;
+      --green: #10b981;
+      --red: #f43f5e;
+      --amber: #f59e0b;
+      --accent: #38bdf8;
+      --mono: ui-monospace, "SF Mono", Menlo, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+    }
+    [data-theme="light"] {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --border: #e2e8f0;
+      --fg: #0f172a;
+      --muted: #64748b;
+      --dim: #94a3b8;
+      --green: #059669;
+      --red: #e11d48;
+      --amber: #d97706;
+      --accent: #0284c7;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+    .pos { color: var(--green); }
+    .neg { color: var(--red); }
+    .muted { color: var(--muted); }
+
+    .wrap { max-width: 980px; margin: 0 auto; padding: 24px 22px 56px; transition: max-width 0.15s ease; }
+    .wrap.wide { max-width: 1440px; padding: 18px 20px 18px; }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+    .hdr-left { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .title { font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+    .dot.cached { background: var(--amber); }
+    .market-inline { display: flex; gap: 14px; font-size: 13px; color: var(--muted); }
+    .market-inline strong { color: var(--fg); font-weight: 600; }
+    .hdr-right { display: flex; align-items: center; gap: 8px; }
+
+    button {
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 5px 10px;
+      cursor: pointer;
+    }
+    button:hover { color: var(--fg); border-color: var(--muted); }
+    button.active { background: var(--surface); color: var(--fg); border-color: var(--fg); }
+    button:disabled { opacity: 0.45; cursor: wait; }
+
+    .nav-tabs, .seg-btns { display: flex; gap: 5px; flex-wrap: wrap; }
+
+    .global-strip {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      overflow-x: auto;
+      white-space: nowrap;
+      font-size: 11.5px;
+      color: var(--muted);
+      padding: 0 0 11px;
+      margin-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+    }
+    .wrap.wide .global-strip { margin-bottom: 12px; padding-bottom: 9px; }
+    .global-strip strong { color: var(--fg); font-weight: 600; margin-left: 3px; }
+    .gc-lbl { color: var(--dim); font-size: 10.5px; letter-spacing: 0.05em; text-transform: uppercase; }
+
+    .notice {
+      padding: 10px 14px;
+      border-radius: 8px;
+      border: 1px solid var(--amber);
+      font-size: 13px;
+      margin-bottom: 20px;
+      display: none;
+    }
+
+    .hero {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 24px;
+      margin-bottom: 30px;
+    }
+    @media (max-width: 720px) { .hero { grid-template-columns: 1fr; gap: 16px; } }
+    .metric-label { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+    .metric-val { font-size: 28px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.15; }
+    .metric-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+    section { margin-bottom: 34px; }
+    .sec-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 12px; }
+    h2 { margin: 0; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+
+    table { width: 100%; border-collapse: collapse; }
+    th {
+      text-align: left;
+      font-size: 11px;
+      font-weight: 500;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--dim);
+      padding: 0 10px 10px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    th.r, td.r { text-align: right; padding-right: 0; padding-left: 12px; }
+    td { padding: 12px 10px 12px 0; border-bottom: 1px solid var(--border); vertical-align: middle; }
+    tbody tr:last-child td { border-bottom: none; }
+    .sym { font-weight: 600; }
+    .sub-lbl { font-size: 12px; color: var(--muted); }
+
+    .hm-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+    .hm-stats { display: flex; align-items: center; gap: 14px; font-size: 12.5px; }
+    .hm-crumb { display: none; align-items: center; gap: 6px; font-size: 12px; }
+    .tm-wrap {
+      position: relative;
+      width: 100%;
+      height: calc(100vh - 170px);
+      min-height: 440px;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: var(--bg);
+    }
+    #tm-canvas { width: 100%; height: 100%; display: block; cursor: pointer; }
+    .tip {
+      position: absolute;
+      pointer-events: none;
+      display: none;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 10px;
+      font-size: 12px;
+      white-space: nowrap;
+      z-index: 20;
+    }
+    .hm-legend {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 8px;
+    }
+    .hm-legend .lg-left { display: flex; align-items: center; gap: 14px; }
+    .hm-legend span { display: inline-flex; align-items: center; gap: 5px; }
+    .hm-dot { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="hdr-left">
+        <div class="title">
+          <span id="dot" class="dot"></span>
+          <span>Markets</span>
+        </div>
+        <nav class="nav-tabs">
+          <button data-tab="portfolio" class="nav-tab active">Portfolio</button>
+          <button data-tab="heatmap" class="nav-tab">Heatmap</button>
+        </nav>
+        <div class="market-inline mono">
+          <span>NIFTY <strong id="m-nifty">—</strong></span>
+          <span>VIX <strong id="m-vix">—</strong></span>
+        </div>
+      </div>
+      <div class="hdr-right">
+        <button id="btn-refresh">↻ Refresh</button>
+        <button id="btn-theme" title="Toggle theme">☀︎</button>
+      </div>
+    </header>
+
+    <div id="global-strip" class="global-strip mono" style="display:none;"></div>
+
+    <div id="session-notice" class="notice">
+      Kite session not logged in — run <code class="mono">kite auth login</code> in your terminal, then refresh. (US heatmaps &amp; global cues still update live.)
+    </div>
+
+    <!-- PORTFOLIO VIEW -->
+    <div id="view-portfolio">
+      <div class="hero">
+        <div>
+          <div class="metric-label">Net Worth</div>
+          <div id="k-networth" class="metric-val mono">—</div>
+          <div id="k-split" class="metric-sub mono">—</div>
+        </div>
+        <div>
+          <div class="metric-label">Total P&amp;L</div>
+          <div id="k-pnl" class="metric-val mono">—</div>
+          <div id="k-day-pnl" class="metric-sub mono">—</div>
+        </div>
+        <div>
+          <div class="metric-label">Available Cash</div>
+          <div id="k-cash" class="metric-val mono">—</div>
+          <div id="k-updated" class="metric-sub mono">—</div>
+        </div>
+      </div>
+
+      <section>
+        <div class="sec-head"><h2>Holdings</h2></div>
+        <table>
+          <thead>
+            <tr>
+              <th>Instrument</th>
+              <th class="r">Qty</th>
+              <th class="r">Avg → LTP</th>
+              <th class="r">Value</th>
+              <th class="r">P&amp;L</th>
+            </tr>
+          </thead>
+          <tbody id="holdings-body"></tbody>
+        </table>
+      </section>
+
+      <section id="positions-sec" style="display:none;">
+        <div class="sec-head"><h2>Open Positions</h2></div>
+        <table>
+          <thead>
+            <tr>
+              <th>Instrument</th>
+              <th class="r">Qty</th>
+              <th class="r">Avg → LTP</th>
+              <th class="r">Value</th>
+              <th class="r">P&amp;L</th>
+            </tr>
+          </thead>
+          <tbody id="positions-body"></tbody>
+        </table>
+      </section>
+    </div>
+
+    <!-- ZERO-SCROLL TREEMAP VIEW -->
+    <div id="view-heatmap" style="display:none; position:relative;">
+      <div class="hm-bar">
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <div class="seg-btns">
+            <button data-hmuni="50" class="hmuni-btn active">Nifty 50</button>
+            <button data-hmuni="next50" class="hmuni-btn">Next 50</button>
+            <button data-hmuni="500" class="hmuni-btn">Nifty 500</button>
+            <button data-hmuni="sp100" class="hmuni-btn">S&amp;P 100</button>
+            <button data-hmuni="dow30" class="hmuni-btn">Dow 30</button>
+          </div>
+          <div id="hm-crumb" class="hm-crumb mono">
+            <button id="btn-hm-back">← All Sectors</button>
+            <span id="hm-crumb-lbl" style="color:var(--fg); font-weight:600;"></span>
+          </div>
+        </div>
+        <div class="hm-stats mono">
+          <span id="hm-gain" class="pos">— Green</span>
+          <span id="hm-lose" class="neg">— Red</span>
+          <span id="hm-flat" class="muted">— Flat</span>
+          <span id="hm-time" class="muted" style="font-size:12px;"></span>
+        </div>
+        <div class="seg-btns">
+          <button data-hmsize="mcap" class="hmsize-btn active">Market Cap</button>
+          <button data-hmsize="equal" class="hmsize-btn">Equal Size</button>
+        </div>
+      </div>
+      <div class="tm-wrap" id="tm-wrap">
+        <canvas id="tm-canvas"></canvas>
+        <div id="hm-tip" class="tip mono"></div>
+      </div>
+      <div class="hm-legend mono">
+        <div class="lg-left" id="hm-tier-legend"></div>
+        <div style="opacity:0.8;">Click any sector to zoom in · Hover for details</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let PORT = null, NIFTY_HM = null, US_HM = null;
+    let activeTab = 'portfolio', hmUni = '50', hmSize = 'mcap', hmFocusMacro = null;
+    let tmRects = [], tmGroups = [], tmHover = null;
+
+    const fmtINR = (v, signed = false) => {
+      if (v == null || Number.isNaN(v)) return '—';
+      const s = v < 0 ? '−' : (signed && v > 0 ? '+' : '');
+      return `${s}₹${Math.round(Math.abs(v)).toLocaleString('en-IN')}`;
+    };
+    const fmtPct = (v, d = 2) => v == null ? '—' : `${v > 0 ? '+' : ''}${Number(v).toFixed(d)}%`;
+    const signCls = v => v > 0 ? 'pos' : v < 0 ? 'neg' : 'muted';
+
+    async function loadPortfolio(cached = false) {
+      const btn = document.getElementById('btn-refresh');
+      btn.disabled = true;
+      try {
+        const res = await fetch(`/api/portfolio${cached ? '?cached=1' : ''}`);
+        PORT = await res.json();
+        renderPortfolio();
+      } catch (e) { console.error(e); }
+      finally { btn.disabled = false; }
+    }
+
+    async function loadGlobalCues() {
+      try {
+        const res = await fetch('/api/global-cues');
+        const d = await res.json();
+        const items = (d.items || []).filter(x => x.price != null);
+        if (!items.length) return;
+        const el = document.getElementById('global-strip');
+        el.innerHTML = `<span class="gc-lbl">Global</span>` + items.map(x => {
+          const p = x.code === '10Y' ? `${x.price.toFixed(2)}%` : x.price.toLocaleString('en-US', { maximumFractionDigits: x.price >= 1000 ? 0 : 2 });
+          return `<span>${x.code}<strong>${p}</strong> <span class="${signCls(x.change_pct)}">${fmtPct(x.change_pct, 2)}</span></span>`;
+        }).join('');
+        el.style.display = 'flex';
+      } catch (e) { console.error(e); }
+    }
+
+    async function loadNiftyHm() {
+      const btn = document.getElementById('btn-refresh'); btn.disabled = true;
+      try { NIFTY_HM = await (await fetch('/api/nifty-heatmap')).json(); renderHeatmap(); }
+      catch (e) { console.error(e); }
+      finally { btn.disabled = false; }
+    }
+
+    async function loadUsHm() {
+      const btn = document.getElementById('btn-refresh'); btn.disabled = true;
+      try { US_HM = await (await fetch('/api/us-heatmap')).json(); renderHeatmap(); }
+      catch (e) { console.error(e); }
+      finally { btn.disabled = false; }
+    }
+
+    function renderPortfolio() {
+      if (!PORT) return;
+      const s = PORT.summary || {}, m = PORT.market || {};
+      document.getElementById('dot').className = PORT.kite_live ? 'dot' : 'dot cached';
+      document.getElementById('session-notice').style.display = PORT.kite_live ? 'none' : 'block';
+
+      if (m.nifty50?.ltp) {
+        document.getElementById('m-nifty').innerHTML = `${m.nifty50.ltp.toLocaleString('en-IN')} <span class="${signCls(m.nifty50.change_pct)}">${fmtPct(m.nifty50.change_pct)}</span>`;
+      }
+      if (m.india_vix?.ltp) document.getElementById('m-vix').textContent = m.india_vix.ltp.toFixed(2);
+
+      document.getElementById('k-networth').textContent = fmtINR(s.net_worth);
+      document.getElementById('k-split').textContent = `Holdings ${fmtINR(s.holdings_val)} · Positions ${fmtINR(s.positions_val)}`;
+      const pnlEl = document.getElementById('k-pnl');
+      pnlEl.textContent = fmtINR(s.total_pnl, true);
+      pnlEl.className = `metric-val mono ${signCls(s.total_pnl)}`;
+      document.getElementById('k-day-pnl').innerHTML = `Day <span class="${signCls(s.day_pnl)}">${fmtINR(s.day_pnl, true)}</span>`;
+      document.getElementById('k-cash').textContent = fmtINR(s.available_cash);
+      document.getElementById('k-updated').textContent = PORT.kite_live ? `Live · ${PORT.generated_at}` : `Cached · ${PORT.generated_at}`;
+
+      const hBody = document.getElementById('holdings-body');
+      hBody.innerHTML = (PORT.holdings || []).length ? PORT.holdings.map(h => `
+        <tr>
+          <td><div class="sym">${h.symbol}</div><div class="sub-lbl">${h.is_tbill && h.maturity_date ? `T-Bill · matures ${h.maturity_date} (${h.days_left}d)` : h.exchange}</div></td>
+          <td class="r mono">${h.qty}</td>
+          <td class="r mono muted">₹${h.avg} → ₹${h.ltp}</td>
+          <td class="r mono">${fmtINR(h.val)}</td>
+          <td class="r mono ${signCls(h.pnl)}">${fmtINR(h.pnl, true)} (${fmtPct(h.pnl_pct, 1)})</td>
+        </tr>`).join('') : `<tr><td colspan="5" class="muted">No holdings loaded yet.</td></tr>`;
+
+      const pSec = document.getElementById('positions-sec');
+      const pos = PORT.positions || [];
+      pSec.style.display = pos.length ? 'block' : 'none';
+      document.getElementById('positions-body').innerHTML = pos.map(p => `
+        <tr>
+          <td><div class="sym">${p.symbol}</div><div class="sub-lbl">${p.exchange} · ${p.product}</div></td>
+          <td class="r mono">${p.qty}</td>
+          <td class="r mono muted">₹${p.avg} → ₹${p.ltp}</td>
+          <td class="r mono">${fmtINR(p.val)}</td>
+          <td class="r mono ${signCls(p.pnl)}">${fmtINR(p.pnl, true)} (${fmtPct(p.pnl_pct, 1)})</td>
+        </tr>`).join('');
+    }
+
+    function squarify(items, x, y, w, h) {
+      const out = [];
+      const total = items.reduce((a, b) => a + b.weight, 0);
+      if (!total || w <= 1 || h <= 1) return out;
+      const scale = (w * h) / total;
+      const list = items.map(it => ({ ...it, area: it.weight * scale })).sort((a, b) => b.area - a.area);
+      const worst = (row, side) => {
+        const s = row.reduce((a, b) => a + b.area, 0), s2 = side * side;
+        return Math.max((s2 * Math.max(...row.map(r => r.area))) / (s * s), (s * s) / (s2 * Math.min(...row.map(r => r.area))));
+      };
+      let rx = x, ry = y, rw = w, rh = h, i = 0;
+      while (i < list.length) {
+        const side = Math.min(rw, rh), row = [list[i++]];
+        while (i < list.length && worst([...row, list[i]], side) <= worst(row, side)) row.push(list[i++]);
+        const area = row.reduce((a, b) => a + b.area, 0);
+        if (rw >= rh) {
+          const cw = area / rh; let cy = ry;
+          row.forEach(it => { const ch = it.area / cw; out.push({ ...it, x: rx, y: cy, w: cw, h: ch }); cy += ch; });
+          rx += cw; rw -= cw;
+        } else {
+          const ch = area / rw; let cx = rx;
+          row.forEach(it => { const cw = it.area / ch; out.push({ ...it, x: cx, y: ry, w: cw, h: ch }); cx += cw; });
+          ry += ch; rh -= ch;
+        }
+      }
+      return out;
+    }
+
+    function tmColor(chg) {
+      const light = document.documentElement.getAttribute('data-theme') === 'light';
+      const mag = Math.min(1, Math.abs(chg) / 3.0);
+      if (chg > 0.05) {
+        return {
+          bg: `rgb(${Math.round(light ? 209 - mag * 199 : 16 - mag * 6)},${Math.round(light ? 245 - mag * 115 : 58 + mag * 112)},${Math.round(light ? 226 - mag * 135 : 46 + mag * 64)})`,
+          fg: light ? (mag > 0.45 ? '#ecfdf5' : '#064e3b') : '#ecfdf5'
+        };
+      }
+      if (chg < -0.05) {
+        return {
+          bg: `rgb(${Math.round(light ? 254 - mag * 55 : 88 + mag * 136)},${Math.round(light ? 226 - mag * 190 : 28 + mag * 14)},${Math.round(light ? 226 - mag * 170 : 40 + mag * 22)})`,
+          fg: light ? (mag > 0.45 ? '#fff1f2' : '#881337') : '#fff1f2'
+        };
+      }
+      return { bg: light ? '#e2e8f0' : '#1b2230', fg: light ? '#334155' : '#94a3b8' };
+    }
+
+    function renderHeatmap() {
+      const isUS = hmUni === 'sp100' || hmUni === 'dow30';
+      const srcData = isUS ? US_HM : NIFTY_HM;
+      if (!srcData) return;
+      let list = srcData.stocks || [];
+      if (hmUni === '50') list = list.filter(s => s.tier === '50');
+      else if (hmUni === 'next50') list = list.filter(s => s.tier === 'next50');
+      else if (hmUni === 'dow30') list = list.filter(s => s.is_dow);
+      if (hmFocusMacro) list = list.filter(s => s.macro_sector === hmFocusMacro);
+
+      let g = 0, r = 0, f = 0;
+      list.forEach(s => { if (s.change_pct > 0.05) g++; else if (s.change_pct < -0.05) r++; else f++; });
+      document.getElementById('hm-gain').textContent = `${g} Green`;
+      document.getElementById('hm-lose').textContent = `${r} Red`;
+      document.getElementById('hm-flat').textContent = `${f} Flat`;
+      document.getElementById('hm-time').textContent = `${srcData.source} · ${srcData.generated_at}`;
+
+      const crumb = document.getElementById('hm-crumb');
+      crumb.style.display = hmFocusMacro ? 'inline-flex' : 'none';
+      if (hmFocusMacro) document.getElementById('hm-crumb-lbl').textContent = `${hmFocusMacro} (${list.length})`;
+
+      const lg = document.getElementById('hm-tier-legend');
+      lg.style.visibility = (hmUni === '500' || hmUni === 'sp100') ? 'visible' : 'hidden';
+      lg.innerHTML = hmUni === 'sp100'
+        ? '<span><i class="hm-dot" style="background:var(--amber);"></i> Amber border = Dow 30</span>'
+        : '<span><i class="hm-dot" style="background:var(--amber);"></i> Amber border = Nifty 50</span><span><i class="hm-dot" style="background:var(--accent);"></i> Cyan border = Next 50</span>';
+
+      const canvas = document.getElementById('tm-canvas');
+      const rect = document.getElementById('tm-wrap').getBoundingClientRect();
+      if (rect.width < 10 || rect.height < 10) return;
+      const dpr = window.devicePixelRatio || 1, W = rect.width, H = rect.height;
+      canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+      const ctx = canvas.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const cs = getComputedStyle(document.documentElement);
+      const bg = cs.getPropertyValue('--bg').trim(), fg = cs.getPropertyValue('--fg').trim();
+      const muted = cs.getPropertyValue('--muted').trim(), amber = cs.getPropertyValue('--amber').trim();
+      const accent = cs.getPropertyValue('--accent').trim();
+
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+      tmRects = []; tmGroups = [];
+
+      const weightOf = s => hmSize === 'equal' ? 1 : (isUS ? Math.max(s.weight || 50, 20) : Math.max(s.mcap_cr || 1, 100));
+      const groupKey = hmFocusMacro ? 'nse_industry' : 'macro_sector';
+      const groupsMap = {};
+      list.forEach(s => { const k = s[groupKey] || 'Other'; (groupsMap[k] ||= []).push({ ...s, weight: weightOf(s) }); });
+      const groupItems = Object.entries(groupsMap).map(([name, items]) => ({ name, items, weight: items.reduce((a, b) => a + b.weight, 0) }));
+
+      const HDR = 17;
+      squarify(groupItems, 2, 2, W - 4, H - 4).forEach(gr => {
+        const gx = gr.x + 1.5, gy = gr.y + 1.5, gw = gr.w - 3, gh = gr.h - 3;
+        if (gw < 4 || gh < 4) return;
+        const showHdr = gw >= 62 && gh >= 36;
+        tmGroups.push({ name: gr.name, x: gx, y: gy, w: gw, h: gh });
+
+        squarify(gr.items, gx, showHdr ? gy + HDR : gy, gw, Math.max(0, showHdr ? gh - HDR : gh)).forEach(it => {
+          const pad = hmUni === '500' && !hmFocusMacro ? 0.6 : 1;
+          const x = it.x + pad, y = it.y + pad, w = Math.max(0, it.w - pad * 2), h = Math.max(0, it.h - pad * 2);
+          if (w < 1.5 || h < 1.5) return;
+          const col = tmColor(it.change_pct);
+          ctx.fillStyle = col.bg; ctx.fillRect(x, y, w, h);
+
+          if ((hmUni === '500' && it.tier === '50') || (hmUni === 'sp100' && it.is_dow)) {
+            ctx.strokeStyle = amber; ctx.lineWidth = w > 28 ? 1.8 : 1.1;
+            ctx.strokeRect(x + 0.8, y + 0.8, Math.max(0, w - 1.6), Math.max(0, h - 1.6));
+          } else if (hmUni === '500' && it.tier === 'next50') {
+            ctx.strokeStyle = accent; ctx.lineWidth = w > 28 ? 1.3 : 0.9;
+            ctx.strokeRect(x + 0.7, y + 0.7, Math.max(0, w - 1.4), Math.max(0, h - 1.4));
+          }
+          if (tmHover && tmHover.symbol === it.symbol) {
+            ctx.strokeStyle = fg; ctx.lineWidth = 2;
+            ctx.strokeRect(x + 1, y + 1, Math.max(0, w - 2), Math.max(0, h - 2));
+          }
+          if (w >= 34 && h >= 20) {
+            ctx.fillStyle = col.fg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            const fSize = Math.max(9, Math.min(16, Math.floor(Math.min(w / 6.2, h / 2.8))));
+            ctx.font = `700 ${fSize}px -apple-system, BlinkMacSystemFont, Inter, sans-serif`;
+            const maxChars = Math.max(3, Math.floor((w - 6) / (fSize * 0.62)));
+            const lbl = it.symbol.length > maxChars ? it.symbol.slice(0, maxChars - 1) + '…' : it.symbol;
+            if (h >= 34 && w >= 46) {
+              ctx.fillText(lbl, x + w / 2, y + h / 2 - fSize * 0.55);
+              ctx.font = `600 ${Math.max(9, fSize - 2)}px ui-monospace, Menlo, monospace`;
+              ctx.fillText(fmtPct(it.change_pct, 1), x + w / 2, y + h / 2 + fSize * 0.6);
+            } else ctx.fillText(lbl, x + w / 2, y + h / 2);
+          }
+          tmRects.push({ s: it, x, y, w, h });
+        });
+
+        ctx.strokeStyle = bg; ctx.lineWidth = 2; ctx.strokeRect(gx, gy, gw, gh);
+        if (showHdr) {
+          ctx.fillStyle = bg; ctx.fillRect(gx, gy, gw, HDR - 1);
+          ctx.fillStyle = muted; ctx.font = '700 10px -apple-system, BlinkMacSystemFont, Inter, sans-serif';
+          ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+          const up = gr.items.filter(s => s.change_pct > 0.05).length;
+          const dn = gr.items.filter(s => s.change_pct < -0.05).length;
+          const txt = gw > 170 ? `${gr.name.toUpperCase()}  (${up}G · ${dn}R)` : gr.name.toUpperCase();
+          ctx.fillText(txt.slice(0, Math.max(4, Math.floor((gw - 8) / 6.2))), gx + 4, gy + HDR / 2);
+        }
+      });
+    }
+
+    document.querySelectorAll('.nav-tab').forEach(b => b.addEventListener('click', () => {
+      activeTab = b.dataset.tab;
+      document.querySelectorAll('.nav-tab').forEach(x => x.classList.toggle('active', x === b));
+      document.querySelector('.wrap').classList.toggle('wide', activeTab === 'heatmap');
+      document.getElementById('view-portfolio').style.display = activeTab === 'portfolio' ? 'block' : 'none';
+      document.getElementById('view-heatmap').style.display = activeTab === 'heatmap' ? 'block' : 'none';
+      if (activeTab === 'heatmap') {
+        if (hmUni === 'sp100' || hmUni === 'dow30') { if (!US_HM) loadUsHm(); else setTimeout(renderHeatmap, 20); }
+        else { if (!NIFTY_HM) loadNiftyHm(); else setTimeout(renderHeatmap, 20); }
+      }
+    }));
+
+    document.querySelectorAll('.hmuni-btn').forEach(b => b.addEventListener('click', () => {
+      hmUni = b.dataset.hmuni; hmFocusMacro = null;
+      document.querySelectorAll('.hmuni-btn').forEach(x => x.classList.toggle('active', x === b));
+      if ((hmUni === 'sp100' || hmUni === 'dow30') && !US_HM) loadUsHm();
+      else renderHeatmap();
+    }));
+
+    document.querySelectorAll('.hmsize-btn').forEach(b => b.addEventListener('click', () => {
+      hmSize = b.dataset.hmsize;
+      document.querySelectorAll('.hmsize-btn').forEach(x => x.classList.toggle('active', x === b));
+      renderHeatmap();
+    }));
+
+    document.getElementById('btn-hm-back').addEventListener('click', () => { hmFocusMacro = null; renderHeatmap(); });
+    document.getElementById('btn-refresh').addEventListener('click', () => {
+      loadGlobalCues();
+      if (activeTab === 'heatmap') { (hmUni === 'sp100' || hmUni === 'dow30') ? loadUsHm() : loadNiftyHm(); }
+      else loadPortfolio(false);
+    });
+    document.getElementById('btn-theme').addEventListener('click', e => {
+      const nxt = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', nxt);
+      e.target.textContent = nxt === 'dark' ? '☀︎' : '☾';
+      renderHeatmap();
+    });
+
+    const tmCanvas = document.getElementById('tm-canvas'), hmTip = document.getElementById('hm-tip');
+    tmCanvas.addEventListener('mousemove', e => {
+      const rect = tmCanvas.getBoundingClientRect(), mx = e.clientX - rect.left, my = e.clientY - rect.top;
+      const hit = tmRects.find(r => mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h);
+      if (hit) {
+        if (!tmHover || tmHover.symbol !== hit.s.symbol) { tmHover = hit.s; renderHeatmap(); }
+        const s = hit.s, isUS = hmUni === 'sp100' || hmUni === 'dow30', cur = isUS ? '$' : '₹';
+        const tierLbl = isUS ? (s.is_dow ? 'Dow 30 · S&P 100' : 'S&P 100') : (s.tier === '50' ? 'Nifty 50' : (s.tier === 'next50' ? 'Next 50' : 'Nifty 500'));
+        hmTip.innerHTML = `<strong>${s.symbol}</strong> · ${tierLbl}<br>${s.macro_sector} → ${s.sector}<br>LTP ${cur}${s.ltp.toLocaleString('en-US')} (<span class="${signCls(s.change_pct)}">${fmtPct(s.change_pct, 2)}</span>) · Range ${cur}${s.low}–${cur}${s.high}`;
+        hmTip.style.display = 'block';
+        hmTip.style.left = `${Math.min(rect.width - (hmTip.offsetWidth || 280) - 8, Math.max(6, mx + 14))}px`;
+        hmTip.style.top = `${Math.max(6, my > rect.height - 84 ? my - 68 : my + 14)}px`;
+      } else {
+        if (tmHover) { tmHover = null; renderHeatmap(); }
+        hmTip.style.display = 'none';
+      }
+    });
+    tmCanvas.addEventListener('mouseleave', () => { tmHover = null; hmTip.style.display = 'none'; renderHeatmap(); });
+    tmCanvas.addEventListener('click', e => {
+      if (hmFocusMacro) return;
+      const rect = tmCanvas.getBoundingClientRect(), mx = e.clientX - rect.left, my = e.clientY - rect.top;
+      const gr = tmGroups.find(x => mx >= x.x && mx <= x.x + x.w && my >= x.y && my <= x.y + x.h);
+      if (gr) { hmFocusMacro = gr.name; tmHover = null; hmTip.style.display = 'none'; renderHeatmap(); }
+    });
+    new ResizeObserver(() => { if (activeTab === 'heatmap') renderHeatmap(); }).observe(document.getElementById('tm-wrap'));
+
+    loadPortfolio(true).then(() => loadPortfolio(false));
+    loadGlobalCues();
+  </script>
+</body>
+</html>
